@@ -120,9 +120,18 @@ async function runPing(
     await deps.throttleQuotaFetch();
     const usage = await deps.getCodexUsage(current.accessToken, current.providerSpecificData);
     const quotas = (usage?.quotas as Record<string, unknown> | undefined) || {};
-    const quota = quotas[providerConfig.quotaKey] as Record<string, unknown> | undefined;
-    if (!quota) return result("skipped", "quota_unavailable");
-    if (isQuotaExhausted(quota) || hasExhaustedBlockingQuota(quotas, providerConfig.quotaKey)) {
+    const session = quotas[providerConfig.quotaKey] as Record<string, unknown> | undefined;
+    // Only a complete usage response can distinguish a weekly-only plan from a
+    // partial read. The weekly window remains a blocking quota below.
+    const weekly = quotas.weekly as Record<string, unknown> | undefined;
+    if (!session && (usage?.quotasComplete !== true || !Number.isFinite(weekly?.remaining))) {
+      return result("skipped", "quota_unavailable");
+    }
+    if (
+      usage?.limitReached === true ||
+      isQuotaExhausted(session) ||
+      hasExhaustedBlockingQuota(quotas, providerConfig.quotaKey)
+    ) {
       return result("skipped", "quota_exhausted");
     }
     signal.throwIfAborted();
@@ -131,7 +140,7 @@ async function runPing(
     signal.throwIfAborted();
     if (!ok) return result("failed", "not_completed");
 
-    const resetAt = typeof quota.resetAt === "string" ? quota.resetAt : null;
+    const resetAt = typeof session?.resetAt === "string" ? session.resetAt : null;
     await deps.updateProviderConnection(current.id, {
       lastPingAt: new Date().toISOString(),
       ...(resetAt ? { lastPingedResetKey: normalizeResetKey(resetAt) } : {}),

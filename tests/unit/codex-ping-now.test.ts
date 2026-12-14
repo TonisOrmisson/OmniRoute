@@ -125,7 +125,39 @@ test("ping now skips without sending when the session or a blocking quota is exh
   }
 });
 
-test("ping now skips when the usage read has no session quota", async () => {
+test("ping now accepts a confirmed weekly-only plan without recording a session reset", async () => {
+  const { deps, calls } = baseDeps({
+    getCodexUsage: async () => ({
+      quotasComplete: true,
+      limitReached: false,
+      quotas: { weekly: { used: 7, total: 100, remaining: 93, resetAt: RESET_AT } },
+    }),
+  });
+  const result = await pingCodexAccountNow("codex-1", deps, createManualPingState());
+  assert.deepEqual(result, { status: "succeeded", reason: "completed" });
+  assert.equal(calls.execute.length, 1);
+  assert.equal(typeof calls.update[0][1].lastPingAt, "string");
+  assert.equal("lastPingedResetKey" in calls.update[0][1], false);
+});
+
+test("ping now refuses incomplete, missing or exhausted weekly-only quota", async () => {
+  const quotas = { weekly: { remaining: 93 } };
+  for (const [usage, reason] of [
+    [{ quotas }, "quota_unavailable"],
+    [{ quotasComplete: true, quotas: {} }, "quota_unavailable"],
+    [{ quotasComplete: true, quotas: { weekly: {} } }, "quota_unavailable"],
+    [{ quotasComplete: true, quotas: { weekly: { remaining: 0 } } }, "quota_exhausted"],
+    [{ quotasComplete: true, quotas, limitReached: true }, "quota_exhausted"],
+  ] as const) {
+    const { deps, calls } = baseDeps({ getCodexUsage: async () => usage });
+    const result = await pingCodexAccountNow("codex-1", deps, createManualPingState());
+    assert.deepEqual(result, { status: "skipped", reason });
+    assert.equal(calls.execute.length, 0);
+    assert.equal(calls.update.length, 0);
+  }
+});
+
+test("ping now skips when the usage read fails", async () => {
   const { deps, calls } = baseDeps({ getCodexUsage: async () => ({ message: "unavailable" }) });
   const result = await pingCodexAccountNow("codex-1", deps, createManualPingState());
   assert.deepEqual(result, { status: "skipped", reason: "quota_unavailable" });
