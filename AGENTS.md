@@ -6,6 +6,34 @@
 > and point back here. When a rule needs to change, change it HERE — never re-fork it into an
 > assistant-specific file.
 
+## TonisOrmisson/OmniRoute deployment fork
+
+The operator installs every update on the shared host with `sh upgrade.sh`. For this fork,
+an update request includes preparing and publishing the release consumed by that command.
+Keep the server's existing workflow. Leave production execution to the operator unless asked.
+Keep this section on the fork when integrating upstream releases.
+
+1. Read `upgrade.sh.example` and `.github/workflows/prebuilt-release.yml` at the target revision.
+   Check the fork's `releases/latest`, recent successful releases and workflow state before building.
+   Preserve the fork's changes on `to/main`. Record the exact tested commit and package version.
+2. When enabled, the prebuilt workflow builds and publishes on a push to `to/main` (as for
+   `prebuilt-3.8.54-40f8674`). Check the run for that SHA. Manual dispatch alone does not publish
+   a branch release. Respect disabled Actions and use direct publication when available.
+3. For direct publication, build the exact revision with `bash scripts/create-prebuilt.sh` using
+   the workflow's build environment. Verify the archive and smoke-test the extracted server.
+   Use authenticated GitHub Releases access to create a draft in `TonisOrmisson/OmniRoute`
+   targeting the full commit, with tag `prebuilt-<version>-<short-sha>`. Upload
+   `omniroute-prebuilt-<version>-<short-sha>.tar.gz` with the identical SHA abbreviation.
+   Verify the uploaded asset before publishing as the latest stable release.
+   Git SSH push access alone cannot publish assets. If blocked, report the exact missing access.
+4. Verify the public `https://api.github.com/repos/TonisOrmisson/OmniRoute/releases/latest`
+   response with the selection logic in `upgrade.sh.example`. Resolve the remote tag to the
+   tested commit, download its asset and verify `BUILD_SHA`, `package.json` version and
+   `server.js` using the script's checks. Stop before checkout or service changes.
+   Report readiness only when the expected tag and asset pass. A local build, push, tag,
+   or successful CI run alone is insufficient. Give the operator the expected
+   `Selected published release` line and `sh upgrade.sh`.
+
 ## Quick Start
 
 Every script is in `package.json`; these are the ones whose name does not tell the whole story:
