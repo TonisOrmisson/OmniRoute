@@ -99,6 +99,9 @@ export function isKnownCatalogModelId(modelId: string | null | undefined): boole
 export const CODEX_NATIVE_UNPREFIXED_MODELS = new Set([
   "codex-auto-review",
   ...GPT_6_2_MODEL_IDS,
+  ...GPT_6_2_MODEL_IDS.flatMap((id) =>
+    ["ultra", "max", "xhigh", "high", "medium", "low"].map((effort) => `${id}-${effort}`)
+  ),
   "gpt-6-astra",
   "gpt-6-astra-ultra",
   "gpt-6-astra-max",

@@ -51,7 +51,7 @@ test("Codex exposes GPT-6.2 Sol and Astra with their effort variants", () => {
       );
       for (const id of ids) {
         const entry = models.find((candidate) => candidate.id === id);
-        assert.equal(entry?.contextLength, 872000, id);
+        assert.equal(entry?.contextLength, base === "gpt-6.2-sol" ? 500000 : 272000, id);
         assert.equal(entry?.targetFormat, "openai-responses", id);
         assert.ok(CODEX_NATIVE_UNPREFIXED_MODELS.has(id), id);
       }

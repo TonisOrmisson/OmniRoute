@@ -769,6 +769,10 @@ export async function registerNodejs(): Promise<void> {
     await startBatchProcessor();
   } else if (shouldStartE2EBatchProcessor()) {
     await startBatchProcessor();
+  } else {
+    console.warn(
+      "[STARTUP] Background services disabled; provider limits and utilization snapshots will not auto-refresh"
+    );
   }
 
   try {
