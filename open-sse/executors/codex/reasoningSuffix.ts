@@ -1,3 +1,5 @@
+import { splitGpt62ReasoningSelector } from "../../config/gpt62Models.ts";
+
 export const CODEX_EFFORT_ORDER = [
   "none",
   "low",
@@ -12,6 +14,7 @@ export const CODEX_MAX_ALIAS_MODELS = new Set([
   "gpt-6.2-sol",
   "gpt-6.2-astra",
   "gpt-6.1-sol",
+  "gpt-6.1-terra",
   "gpt-5.6-sol",
   "gpt-5.6-terra",
   "gpt-5.6-luna",
@@ -24,6 +27,7 @@ export const CODEX_ULTRA_ALIAS_MODELS = new Set([
   "gpt-6.2-sol",
   "gpt-6.2-astra",
   "gpt-6.1-sol",
+  "gpt-6.1-terra",
   "gpt-5.6-sol",
   "gpt-5.6-terra",
   "gpt-6-astra",
@@ -43,6 +47,8 @@ export function splitCodexReasoningSuffix(model: unknown): {
   effort: CodexEffortLevel | null;
 } {
   const modelId = typeof model === "string" ? model : "";
+  const gpt62Selector = splitGpt62ReasoningSelector(modelId);
+  if (gpt62Selector) return gpt62Selector;
   const maxTierMatch = /^(.+?)(?:-(max|ultra)|\((max|ultra)\))$/.exec(modelId);
   if (maxTierMatch) {
     const [, baseModel, hyphenEffort, parenthesizedEffort] = maxTierMatch;
