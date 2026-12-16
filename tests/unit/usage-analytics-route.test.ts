@@ -136,6 +136,40 @@ test("GET /api/usage/analytics includes dailyTrend array with cost data", async 
   assertClose(dailyCostTotal, body.summary.totalCost);
 });
 
+test("undated usage counts toward totals but not calendar charts", async () => {
+  const insert = core.getDbInstance().prepare(
+    `INSERT INTO usage_history (provider, model, tokens_input, tokens_output, timestamp)
+     VALUES ('openai', 'gpt-4o', 100, 50, ?)`
+  );
+  const today = new Date().toISOString().slice(0, 10);
+  insert.run(`${today}T12:00:00Z`);
+  insert.run("not-a-timestamp");
+
+  for (const timeZone of ["UTC", "Europe/Tallinn"]) {
+    const response = await analyticsRoute.GET(
+      makeRequest(`http://localhost/api/usage/analytics?timeZone=${timeZone}`)
+    );
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.deepEqual(
+      body.dailyTrend.map((row) => row.date),
+      [today]
+    );
+    assert.deepEqual(
+      body.dailyByModel.map((row) => row.date),
+      [today]
+    );
+    assert.deepEqual(body.activityMap, { [today]: 150 });
+    assert.equal(
+      body.weeklyTokens.reduce((sum, tokens) => sum + tokens, 0),
+      150
+    );
+    assert.equal(body.summary.totalRequests, 2);
+    assert.equal(body.summary.totalTokens, 300);
+    assertClose(body.summary.totalCost, 0.0015);
+  }
+});
+
 test("GET /api/usage/analytics zero-fills inactive models in dailyByModel", async () => {
   const db = core.getDbInstance();
   const today = new Date();

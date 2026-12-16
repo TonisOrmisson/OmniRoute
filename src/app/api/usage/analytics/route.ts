@@ -361,9 +361,8 @@ async function computeAnalyticsResponse(
     const dailyCostByDate = new Map<string, number>();
     for (const row of dailyCostRows) {
       const date = toStringValue(row.date);
-      if (!date) continue;
 
-      // Calculate costs
+      // Unparseable timestamps have no calendar bucket, but still contribute to total cost.
       const cost = computeUsageRowCost(
         row,
         pricingByProvider,
@@ -374,6 +373,7 @@ async function computeAnalyticsResponse(
         pricingContext
       );
       dailyCostByDate.set(date, (dailyCostByDate.get(date) || 0) + cost);
+      if (!date) continue;
 
       // Group tokens by model for the day
       const model = normalizeModelName(row.model as string);
@@ -384,18 +384,20 @@ async function computeAnalyticsResponse(
       allModels.add(model);
     }
 
-    const dailyTrend = dailyRows.map((row) => ({
-      date: row.date,
-      requests: Number(row.requests),
-      promptTokens: Number(row.promptTokens),
-      completionTokens: Number(row.completionTokens),
-      totalTokens: Number(row.totalTokens),
-      cost: roundCost(dailyCostByDate.get(toStringValue(row.date)) || 0),
-    }));
+    const dailyTrend = dailyRows
+      .filter((row) => row.date)
+      .map((row) => ({
+        date: row.date,
+        requests: Number(row.requests),
+        promptTokens: Number(row.promptTokens),
+        completionTokens: Number(row.completionTokens),
+        totalTokens: Number(row.totalTokens),
+        cost: roundCost(dailyCostByDate.get(toStringValue(row.date)) || 0),
+      }));
 
     const activityMap: Record<string, number> = {};
     for (const row of heatmapRows) {
-      activityMap[row.date as string] = Number(row.totalTokens);
+      if (row.date) activityMap[row.date] = Number(row.totalTokens);
     }
     summary.streak = computeActivityStreak(activityMap, today);
 
@@ -627,6 +629,7 @@ async function computeAnalyticsResponse(
       totalTokens: 0,
     }));
     for (const row of weeklyRows) {
+      if (row.dayOfWeek == null) continue;
       const dayIdx = Number(row.dayOfWeek);
       if (dayIdx >= 0 && dayIdx <= 6) {
         const totalTokens = Number(row.totalTokens);
