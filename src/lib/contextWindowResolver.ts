@@ -1,4 +1,5 @@
 import { getAllSyncedAvailableModels, getSyncedAvailableModels } from "./db/models";
+import { discoveredContextWindow, type SyncedAvailableModel } from "./db/models/synced";
 import { getResolvedModelCapabilities } from "./modelCapabilities";
 import {
   getModelContextOverrideRecord,
@@ -144,10 +145,7 @@ export async function reconcileContextWindowsCooperative(
 
 /** Flatten the per-provider discovery map into the reconcile input. */
 function toDiscoveredWindows(
-  byProvider: Record<
-    string,
-    Array<{ id: string; contextWindow?: number; inputTokenLimit?: number }>
-  >
+  byProvider: Record<string, SyncedAvailableModel[]>
 ): DiscoveredWindow[] {
   const out: DiscoveredWindow[] = [];
   for (const [provider, models] of Object.entries(byProvider)) {
@@ -155,7 +153,7 @@ function toDiscoveredWindows(
       out.push({
         provider,
         modelId: m.id,
-        window: m.contextWindow ?? m.inputTokenLimit ?? null,
+        window: discoveredContextWindow(m),
       });
     }
   }

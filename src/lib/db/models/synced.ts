@@ -52,6 +52,21 @@ export interface SyncedAvailableModel extends CodexModelMetadata {
   modelType?: "chat" | "embedding" | "image" | "rerank";
 }
 
+/** A tier can be smaller than the usable input budget. An explicit maximum is authoritative. */
+export function discoveredContextWindow(
+  model: Pick<SyncedAvailableModel, "maxContextWindow" | "contextWindow" | "inputTokenLimit">
+): number | null {
+  const { maxContextWindow = 0, contextWindow = 0, inputTokenLimit = 0 } = model;
+  if (Number.isSafeInteger(maxContextWindow) && maxContextWindow > 0) return maxContextWindow;
+  return (
+    Math.max(
+      Number.isSafeInteger(contextWindow) ? contextWindow : 0,
+      Number.isSafeInteger(inputTokenLimit) ? inputTokenLimit : 0,
+      0
+    ) || null
+  );
+}
+
 export type SyncedAvailableModelInput = Omit<SyncedAvailableModel, "source"> & {
   source?: string;
 };

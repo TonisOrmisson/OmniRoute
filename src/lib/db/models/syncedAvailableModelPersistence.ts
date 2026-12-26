@@ -4,6 +4,7 @@ import type { SyncedAvailableModelRepository } from "@/domain/persistence/synced
 import { backupDbFile } from "../backup";
 import { invalidateModelCatalogCache } from "../readCache";
 import { syncedAvailableModelRepositories } from "../repositories/syncedAvailableModelRepositories";
+import { discoveredContextWindow, type SyncedAvailableModel } from "./synced";
 
 // Connection catalogs persist behind SyncedAvailableModelRepository. These helpers keep
 // their original sync/async shape over the SQLite-only legacy access, so every write,
@@ -16,7 +17,11 @@ export function getSyncedAvailableModelRepository(): SyncedAvailableModelReposit
   return syncedAvailableModelRepositories.syncedModels;
 }
 
-type ModelNormalizer<T> = (models: unknown) => T[];
+type WindowCarrier = Pick<
+  SyncedAvailableModel,
+  "id" | "contextWindow" | "maxContextWindow" | "inputTokenLimit"
+>;
+type ModelNormalizer<T> = (models: unknown, providerId: string) => T[];
 
 // #11016: the Feature 5004 reconciler copies provider-declared windows
 // (`inputTokenLimit`, captured at /models discovery) into `auto:discovery`
@@ -72,14 +77,12 @@ export function cancelPendingPostSyncReconcile(): void {
   pendingReconcileProviders.clear();
 }
 
-type WindowCarrier = { id?: unknown; contextWindow?: unknown; inputTokenLimit?: unknown };
-
 /** id→window signature: the only fields the context-window reconcile reads. */
-function windowSignature(models: unknown[] | null): string {
+function windowSignature(models: WindowCarrier[] | null): string {
   if (!models) return "";
   const entries: string[] = [];
-  for (const m of models as WindowCarrier[]) {
-    const w = m?.contextWindow ?? m?.inputTokenLimit;
+  for (const m of models) {
+    const w = discoveredContextWindow(m);
     if (typeof w === "number") entries.push(`${String(m.id)}=${w}`);
   }
   return entries.sort().join("|");
@@ -100,16 +103,17 @@ export async function deleteSyncedAvailableModelsForProvider(providerId: string)
   return changes;
 }
 
-export function persistCanonicalSyncedAvailableModels<T>(
+export function persistCanonicalSyncedAvailableModels<T extends WindowCarrier>(
   key: string,
   normalizedModels: T[],
   normalizeModels: ModelNormalizer<T>
 ): boolean {
+  const providerId = key.split(":")[0];
   const existingValue = legacy.readConnectionCatalog(key);
   let existingModels: T[] | null = null;
   if (existingValue !== null) {
     try {
-      existingModels = normalizeModels(JSON.parse(existingValue));
+      existingModels = normalizeModels(JSON.parse(existingValue), providerId);
     } catch {
       existingModels = null;
     }
@@ -130,7 +134,7 @@ export function persistCanonicalSyncedAvailableModels<T>(
   finishSyncedAvailableModelsWrite();
   // Skip when no declared window changed: the reconcile would only re-scan for nothing.
   if (windowSignature(existingModels) !== windowSignature(normalizedModels)) {
-    scheduleReconcileAfterSyncWrite(key.split(":")[0]);
+    scheduleReconcileAfterSyncWrite(providerId);
   }
   return true;
 }

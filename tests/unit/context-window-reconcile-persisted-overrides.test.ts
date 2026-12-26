@@ -15,6 +15,11 @@ const overrides = await import("../../src/lib/db/modelContextOverrides.ts");
 const readCache = await import("../../src/lib/db/readCache.ts");
 const { runContextWindowReconcile } = await import("../../src/lib/contextWindowResolver.ts");
 
+const caps = await import("../../src/lib/modelCapabilities.ts");
+const sync = await import("../../src/lib/db/models/syncedAvailableModelPersistence.ts");
+
+test.afterEach(() => sync.cancelPendingPostSyncReconcile());
+
 test.beforeEach(() => {
   core.resetDbInstance();
   fs.rmSync(TEST_DATA_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -78,4 +83,56 @@ test("runContextWindowReconcile bumps the model catalog cache once per pass, not
     unchanged,
     "a pass that changes nothing leaves the catalog cache alone"
   );
+});
+
+test("Codex keeps the discovered maximum across startup and subsequent account syncs", async () => {
+  const model = "gpt-6.3-astra";
+  const input = { provider: "codex", model };
+  const row = {
+    id: model,
+    name: "Astra",
+    contextWindow: 272_000,
+    maxContextWindow: 872_000,
+    inputTokenLimit: 872_000,
+  };
+  async function syncAccounts(maxContextWindow: number) {
+    for (let i = 0; i < 4; i++) {
+      await models.replaceSyncedAvailableModelsForConnection("codex", `account-${i}`, [
+        { ...row, maxContextWindow },
+      ]);
+    }
+  }
+  await syncAccounts(872_000);
+  await runContextWindowReconcile();
+  assert.equal(caps.getModelContextLimit(input), 872_000);
+  assert.equal(caps.resolveInputTokenCapForGate(input), 872_000);
+  assert.equal(overrides.getModelContextOverrideRecord("codex", model)?.source, "auto:discovery");
+
+  sync.cancelPendingPostSyncReconcile();
+  await models.replaceSyncedAvailableModelsForConnection("codex", "account-0", [row]);
+  assert.deepEqual(sync.getPendingPostSyncReconcileProviders(), []);
+  await runContextWindowReconcile({ providers: ["codex"] });
+  assert.equal(caps.getModelContextLimit(input), 872_000);
+
+  await syncAccounts(640_000);
+  assert.deepEqual(sync.getPendingPostSyncReconcileProviders(), ["codex"]);
+  await runContextWindowReconcile({ providers: ["codex"] });
+  assert.equal(caps.resolveInputTokenCapForGate(input), 640_000);
+  sync.cancelPendingPostSyncReconcile();
+  await syncAccounts(872_000);
+  assert.deepEqual(sync.getPendingPostSyncReconcileProviders(), ["codex"]);
+  await runContextWindowReconcile();
+  assert.equal(caps.getModelContextLimit(input), 872_000);
+});
+
+test("discovery preserves a larger total window and handles a larger input budget without max metadata", async () => {
+  await models.replaceSyncedAvailableModelsForConnection("vertex", "vertex-test", [
+    { id: "vertex-model", name: "Vertex", contextWindow: 1_048_576, inputTokenLimit: 900_000 },
+  ]);
+  await models.replaceSyncedAvailableModelsForConnection("codex", "other", [
+    { id: "gpt-5.6-luna", name: "Luna", contextWindow: 272_000, inputTokenLimit: 872_000 },
+  ]);
+  await runContextWindowReconcile();
+  assert.equal(caps.getModelContextLimit("vertex", "vertex-model"), 1_048_576);
+  assert.equal(caps.getModelContextLimit("codex", "gpt-5.6-luna"), 872_000);
 });

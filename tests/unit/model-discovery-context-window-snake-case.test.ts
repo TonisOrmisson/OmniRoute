@@ -43,3 +43,10 @@ test("detectVisionInput recognizes top-level vision: true boolean", () => {
   assert.equal(detectVisionInput({ id: "test", vision: true }), true);
   assert.equal(detectVisionInput({ id: "test", vision: false }), false);
 });
+
+test("normalized model metadata prefers the explicit maximum over the pricing tier", () => {
+  const [model] = normalizeDiscoveredModels([
+    { id: "another-model", contextWindow: 128_000, maxContextWindow: 512_000 },
+  ]);
+  assert.equal(model.inputTokenLimit, 512_000);
+});
