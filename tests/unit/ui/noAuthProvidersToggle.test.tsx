@@ -1,8 +1,8 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import ProviderCard from "../ProviderCard";
-import NoAuthProvidersSection from "../NoAuthProvidersSection";
+import ProviderCard from "@/app/(dashboard)/dashboard/providers/components/ProviderCard";
+import NoAuthProvidersSection from "@/app/(dashboard)/dashboard/providers/components/NoAuthProvidersSection";
 
 vi.mock("next-intl", () => ({
   useTranslations: () => (k: string) => k,
