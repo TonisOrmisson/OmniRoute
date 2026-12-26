@@ -81,6 +81,8 @@ test("deferred batch persistence rechecks the owner of an earlier completed quot
   await providers.updateProviderConnection(first.id, owner("b"));
   release.resolve(usage(20));
   const result = await operation;
+  assert.equal(result.succeeded, 1);
+  assert.equal(result.failed, 1);
   assert.equal(
     limits.getCachedProviderLimitsMap()[first.id],
     undefined,
