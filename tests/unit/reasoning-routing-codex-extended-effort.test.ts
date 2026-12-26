@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isGpt62Model } from "../../open-sse/config/gpt62Models.ts";
 import { cleanupTempDataDir } from "../_setup/tempDataDir.ts";
 
 // Reasoning-routing rules decided which Codex models accept `max` / `ultra` with a
@@ -113,14 +114,15 @@ test("forced max/ultra on a single GPT-6 Astra target is supported", async () =>
   }
 });
 
-test("every Codex max/ultra alias model passes the gate for its tiers", async () => {
+test("forced Codex tiers respect the model limit even when an ultra alias exists", async () => {
   const maxModels = [...CODEX_MAX_ALIAS_MODELS].map((model) => `cx/${model}`);
   assert.deepEqual(await removedFromCombo(maxModels, "max"), []);
 
   resetStorage();
   const allModels = [...ALIAS_MODELS];
   const notUltra = allModels
-    .filter((model) => !CODEX_ULTRA_ALIAS_MODELS.has(model))
+    // GPT-6.2 accepts -ultra as an alias for max, but a forced ultra rule requires native support.
+    .filter((model) => isGpt62Model(model) || !CODEX_ULTRA_ALIAS_MODELS.has(model))
     .map((model) => `cx/${model}`);
   assert.deepEqual(
     await removedFromCombo(
