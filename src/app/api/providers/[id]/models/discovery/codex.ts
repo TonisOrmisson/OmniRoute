@@ -204,14 +204,18 @@ function buildCodexDiscoveryModel(
   // ~872K). Requests well past the pricing tier succeed upstream, so the max
   // window must win whenever it is present; `context_window` is only a
   // fallback for catalogs that omit the max.
+  const maximum = firstPositiveNumber(record.max_context_window, record.maxContextWindow);
+  const maxContextWindow = Number.isSafeInteger(maximum) ? maximum : undefined;
+  if (source === "live" && maxContextWindow) model.maxContextWindow = maxContextWindow;
   const inputTokenLimit = firstPositiveNumber(
     record.inputTokenLimit,
     record.maxInputTokens,
     record.max_input_tokens,
     record.contextLength,
     record.context_length,
-    record.max_context_window,
+    maxContextWindow,
     record.context_window,
+    record.contextWindow,
     topProvider.context_length,
     limits.input_tokens,
     limits.inputTokenLimit,
@@ -370,10 +374,11 @@ function mergeLiveAndLocalCodexModel(
   localModel: CodexDiscoveryModel
 ): CodexDiscoveryModel {
   const merged: CodexDiscoveryModel = { ...localModel, ...liveModel };
+  // Only an explicit account maximum can supersede the pinned input default.
+  const accountMaximum =
+    liveModel.discoverySource === "github" ? undefined : liveModel.maxContextWindow;
   const inputTokenLimit = mergeCapacityLimitConservatively(
-    isAstraSlug(liveModel.id) && liveModel.maxContextWindow
-      ? ASTRA_CODEX_MAX_CONTEXT
-      : localModel.inputTokenLimit,
+    accountMaximum ?? localModel.inputTokenLimit,
     liveModel.inputTokenLimit
   );
   const outputTokenLimit = mergeCapacityLimitConservatively(

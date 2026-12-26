@@ -5,9 +5,7 @@ import assert from "node:assert/strict";
 // the /api/providers/[id]/models route. See
 // src/app/api/providers/[id]/models/discovery/codex.ts::mergeCapacityLimitConservatively
 // and the guard test in tests/unit/provider-models-route-codex.test.ts (#7012).
-const codexDiscovery = await import(
-  "../../src/app/api/providers/[id]/models/discovery/codex.ts"
-);
+const codexDiscovery = await import("../../src/app/api/providers/[id]/models/discovery/codex.ts");
 
 function liveModel(overrides: Record<string, unknown>) {
   return {
@@ -72,4 +70,25 @@ test("mergeCodexLiveModelsWithLocalCatalog: uses whichever side has a value when
     [{ id: "gpt-5.6-sol", name: "GPT 5.6 Sol", maxInputTokens: 372000 }]
   );
   assert.equal(pinnedOnly.find((m) => m.id === "gpt-5.6-sol")?.inputTokenLimit, 372000);
+});
+
+test("only explicit live context maxima supersede the Codex catalog defaults", () => {
+  const local = [
+    { id: "gpt-6.2-astra", maxInputTokens: 272000 },
+    { id: "gpt-6.2-sol", maxInputTokens: 500000 },
+  ];
+  const payload = {
+    models: [
+      { slug: "gpt-6.2-astra", context_window: 272000, max_context_window: 872000 },
+      { slug: "gpt-6.2-sol", contextWindow: 272000, maxContextWindow: 872000 },
+    ],
+  };
+  function limits(source: "github" | "live") {
+    const models = codexDiscovery.normalizeCodexModelsResponse(payload, source);
+    return codexDiscovery
+      .mergeCodexLiveModelsWithLocalCatalog(models, local)
+      .map((m) => m.inputTokenLimit);
+  }
+  assert.deepEqual(limits("live"), [872000, 872000]);
+  assert.deepEqual(limits("github"), [272000, 500000]);
 });
